@@ -1,0 +1,329 @@
+openapi: 3.0.3
+info:
+  title: Messy Text & Data Cleaner
+  version: 1.0.0
+  description: |
+    Deterministic, stateless text & record cleaning with Chinese-aware
+    counting, plus CSV/JSON conversion — in one API, no LLM, no upstream
+    service, nothing stored.
+
+    Built for data pipelines, form ingest, and LLM/RAG preprocessing:
+    clean messy pasted text, normalise full-width characters and Chinese
+    dates/amounts, validate emails and phones (E.164), dedupe records,
+    and convert CSV <-> JSON with type inference.
+
+    Limits: 1 MiB JSON body per request; text inputs max 100,000
+    characters; record batches max 1,000 records per request.
+  contact:
+    name: TobiaWang
+servers:
+  - url: https://messy-text-data-cleaner.onrender.com
+    description: Production (Render free tier — replace with your deployed host)
+paths:
+  /health:
+    get:
+      summary: Liveness probe
+      responses:
+        '200':
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+  /v1/clean/text:
+    post:
+      summary: Clean and normalise a piece of text
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  maxLength: 100000
+                  example: "Ｈｅｌｌｏ　世界！  多   空格 “你好”"
+                options:
+                  type: object
+                  properties:
+                    fullwidth_to_halfwidth:
+                      type: boolean
+                      default: true
+                    normalize_quotes:
+                      type: boolean
+                      default: true
+                    remove_invisible:
+                      type: boolean
+                      default: true
+                    collapse_whitespace:
+                      type: boolean
+                      default: true
+                    trim:
+                      type: boolean
+                      default: true
+      responses:
+        '200':
+          description: Cleaned text with a list of applied changes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cleaned:
+                    type: string
+                    example: 'Hello 世界! 多 空格 "你好"'
+                  changes:
+                    type: array
+                    items:
+                      type: object
+                  original_characters:
+                    type: integer
+                  cleaned_characters:
+                    type: integer
+        '400':
+          description: Invalid input
+  /v1/text/stats:
+    post:
+      summary: Chinese-aware text statistics
+      description: |
+        Counts code points, CJK characters, Latin words, digits and
+        punctuation; sentence/paragraph counts; reading time (400 CJK
+        chars/min, 200 English words/min) and an LLM token estimate
+        (1 token per CJK char, ~4 Latin chars per token).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  maxLength: 100000
+                  example: "你好世界，这是一个测试。Hello world!"
+      responses:
+        '200':
+          description: Statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  characters:
+                    type: integer
+                  cjk_characters:
+                    type: integer
+                  latin_words:
+                    type: integer
+                  digits:
+                    type: integer
+                  punctuation:
+                    type: integer
+                  sentences:
+                    type: integer
+                  paragraphs:
+                    type: integer
+                  reading_time_minutes:
+                    type: number
+                  estimated_tokens:
+                    type: integer
+        '400':
+          description: Invalid input
+  /v1/text/slug:
+    post:
+      summary: Unicode-safe URL slug
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  example: "Café au Lait — Best Coffee 2026!"
+                options:
+                  type: object
+                  properties:
+                    keep_cjk:
+                      type: boolean
+                      default: false
+                    max_length:
+                      type: integer
+                      default: 80
+      responses:
+        '200':
+          description: Slug
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  slug:
+                    type: string
+                    example: cafe-au-lait-best-coffee-2026
+        '400':
+          description: Invalid input or slug would be empty
+  /v1/clean/record:
+    post:
+      summary: Clean a batch of records (email/phone/date/amount/name)
+      description: |
+        Field handling is picked by key name: email (lowercase + validate),
+        phone/tel/mobile/手机/电话 (normalise to E.164, CN +86 default),
+        date/time/生日/日期 (parse ISO, YYYY/MM/DD, YYYY年MM月DD日 and
+        English month names into YYYY-MM-DD), amount/price/金额/价格
+        (parse ¥, commas, and Chinese units 万/千/亿 into a number),
+        name/姓名 (trim + collapse whitespace). Anything unrecognised is
+        kept as-is with a warning — never silently dropped. Optional
+        exact dedupe on chosen keys.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [records]
+              properties:
+                records:
+                  type: array
+                  maxItems: 1000
+                  items:
+                    type: object
+                  example:
+                    - name: "  zhang wei "
+                      email: "Zhang@Example.COM "
+                      phone: "138 0013 8000"
+                      signup_date: "2026年12月5日"
+                      amount: "1.2万"
+                default_country:
+                  type: string
+                  enum: [CN, US]
+                  default: CN
+                dedupe_keys:
+                  type: array
+                  items:
+                    type: string
+                  example: ["email"]
+      responses:
+        '200':
+          description: Cleaned records with warnings and dedupe report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  records:
+                    type: array
+                    items:
+                      type: object
+                  input_count:
+                    type: integer
+                  output_count:
+                    type: integer
+                  dropped_duplicates:
+                    type: array
+                    items:
+                      type: object
+                  warnings:
+                    type: array
+                    items:
+                      type: object
+        '400':
+          description: Invalid input
+  /v1/convert/csv-to-json:
+    post:
+      summary: Convert CSV text to JSON
+      description: |
+        RFC 4180-style parsing: BOM, quoted fields with embedded commas
+        and newlines, doubled quotes, CRLF. First row becomes headers,
+        normalised to snake_case (duplicates get _2, _3 suffixes).
+        Values are type-inferred (number / boolean / null) unless
+        infer_types is false.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [csv]
+              properties:
+                csv:
+                  type: string
+                  example: "Full Name,Age\r\n\"Zhang, Wei\",30\r\n"
+                header:
+                  type: array
+                  items:
+                    type: string
+                infer_types:
+                  type: boolean
+                  default: true
+      responses:
+        '200':
+          description: JSON rows
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                  columns:
+                    type: array
+                    items:
+                      type: string
+                  row_count:
+                    type: integer
+        '400':
+          description: Invalid input
+  /v1/convert/json-to-csv:
+    post:
+      summary: Convert a JSON array to CSV
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rows]
+              properties:
+                rows:
+                  type: array
+                  items:
+                    type: object
+                  example:
+                    - { name: "A, B", age: 30 }
+                columns:
+                  type: array
+                  items:
+                    type: string
+                delimiter:
+                  type: string
+                  default: ","
+      responses:
+        '200':
+          description: CSV text
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  csv:
+                    type: string
+                  columns:
+                    type: array
+                    items:
+                      type: string
+                  row_count:
+                    type: integer
+        '400':
+          description: Invalid input
