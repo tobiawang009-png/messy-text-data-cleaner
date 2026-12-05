@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: messy-text-data-cleaner
+    env: node
+    plan: free
+    buildCommand: npm install --omit=dev || true
+    startCommand: node server.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Set this to the X-RapidAPI-Proxy-Secret from RapidAPI Studio
+      # (Hub Listing -> Definitions -> Settings -> Secret Headers),
+      # then redeploy. Leave unset for local dev only.
+      # - key: RAPIDAPI_PROXY_SECRET
+      #   sync: false
