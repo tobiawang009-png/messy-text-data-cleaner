@@ -1,0 +1,1 @@
+{"dependencies":{},"description":"Deterministic, stateless text & record cleaning with Chinese-aware stats and CSV/JSON conversion.","license":"MIT","main":"server.js","name":"messy-text-data-cleaner","scripts":{"start":"node server.js","test":"node test.js"},"version":"1.0.0"}
