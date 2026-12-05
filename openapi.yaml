@@ -17,8 +17,8 @@ info:
   contact:
     name: TobiaWang
 servers:
-  - url: https://messy-text-data-cleaner.onrender.com
-    description: Production (Render free tier — replace with your deployed host)
+  - url: https://messy-text-data-cleaner.vercel.app
+    description: Production (Vercel Hobby — free, no card required)
 paths:
   /health:
     get:
